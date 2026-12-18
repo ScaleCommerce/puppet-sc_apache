@@ -160,6 +160,31 @@ The file side matches the whole path on disk, also above the docroot. A docroot 
 that contains one of the paths (`/var/www/media`) is handled: there the match starts below the docroot.
 Docroots and `Alias` targets defined elsewhere are not seen, use `exclude_paths` for those.
 
+## Usage: Lock Apache
+
+Kill switch, for example for a compromised node: stops Apache and makes sure nothing starts it again.
+
+```
+sc_apache::locked: true
+```
+
+Stopping the service is not enough, because supervisor, monit, logrotate (`apache2ctl graceful`) or a
+person can start it again. So this also writes `conf.d/00-sc-locked.conf` with an `Error` directive:
+every start then fails while the config is loaded, with that message in the log. Setting it back to
+`false` removes the file and starts Apache again.
+
+To lock a node at once, without waiting for Puppet:
+
+```
+echo 'Error "Apache is locked on this node, do not start it"' > /etc/apache2/conf.d/00-sc-locked.conf
+supervisorctl stop apache2
+```
+
+Stop Apache through the process supervisor as shown (`zpctl stop apache2` on zpinit nodes), which sends a
+signal. `apache2ctl stop` fails while the lock file exists, because it loads the config first.
+
+Then set `sc_apache::locked: true`, otherwise the next Puppet run removes the file and starts Apache.
+
 ## Testing
 
 When making changes you can test this module locally with [gitlab-runner on Mac OSX](https://docs.gitlab.com/runner/install/osx.html)

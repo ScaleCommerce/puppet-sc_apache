@@ -102,11 +102,14 @@ class sc_apache::static (
     $config_ensure = 'absent'
   }
 
-  # verifies the syntax before Apache is restarted and removes the file again if it is invalid
+  # Verifies the syntax before Apache is restarted and removes the file again
+  # if it is invalid. Not while sc_apache::locked: the config then fails to
+  # load on purpose and the check would remove this file on every run.
   apache::custom_config { 'sc-static-paths':
-    ensure   => $config_ensure,
-    priority => '05',
-    content  => epp('sc_apache/static.conf.epp', {
+    ensure        => $config_ensure,
+    priority      => '05',
+    verify_config => !$sc_apache::locked,
+    content       => epp('sc_apache/static.conf.epp', {
       paths          => $paths,
       open_paths     => $open_paths,
       skip_docroots  => $skip_docroots,
