@@ -1,0 +1,9 @@
+# Managed by Puppet (sc_apache::locked)
+#
+# Apache is locked on this node and must not be started, for example after a
+# compromise. The Error directive makes every start fail while the config is
+# loaded, whoever attempts it: supervisor, monit, logrotate or a person.
+# apache2ctl stop fails as well while this file exists, because it loads the
+# config: stop a running Apache through the process supervisor.
+# To unlock, set sc_apache::locked to false and run Puppet.
+Error "Apache is locked on this node (sc_apache::locked), do not start it"

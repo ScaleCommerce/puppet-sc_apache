@@ -20,6 +20,11 @@
 #  array with modules which are not covered by puppetlabs-apache module
 #  will be installed as package
 #
+# [*locked*]
+#  true, false - kill switch, for example for a compromised node. Stops Apache
+#  and makes sure nothing starts it again: every start fails while the config
+#  is loaded. false removes the lock and starts Apache again.
+#
 # === hiera example
 #
 # sc_apache::modules:
@@ -41,6 +46,7 @@ class sc_apache (
   $vhost_defaults = {},
   $modules                = undef,
   $custom_modules         = undef,
+  Boolean $locked         = false,
 ){
 
   Class['Apt::Update'] -> Class['Apache']
@@ -95,6 +101,29 @@ class sc_apache (
     ::apache::mod { 'authz_groupfile': }
   }
 
+
+  # Kill switch. A stopped service alone does not keep Apache down: supervisor,
+  # monit, logrotate (apache2ctl graceful) or a person can start it again. A
+  # config that fails to load cannot be started by any of them.
+  $lock_ensure = $locked ? {
+    true    => 'file',
+    default => 'absent',
+  }
+
+  file { "${apache::confd_dir}/00-sc-locked.conf":
+    ensure  => $lock_ensure,
+    owner   => 'root',
+    group   => 'root',
+    mode    => '0644',
+    content => epp('sc_apache/locked.conf.epp'),
+    before  => [Service['httpd'], Supervisord::Program['apache2']],
+  }
+
+  if $locked {
+    Service <| title == 'httpd' |> {
+      ensure => stopped,
+    }
+  }
 
   # Process supervision is declared in sc_apache::supervisor via
   # supervisord::program, which self-dispatches to zpinit when

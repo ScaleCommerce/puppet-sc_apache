@@ -117,6 +117,74 @@ sc_apache::php::modules:
   - xsl
 ```
 
+## Usage: Static paths
+
+Paths that must only serve static files, typically upload and media folders: denies PHP execution in
+them for all vhosts, so an uploaded webshell is not run. Writes `conf.d/05-sc-static-paths.conf`;
+a customer `.htaccess` cannot open it again.
+
+```
+classes:
+  - sc_apache::static
+```
+
+Default paths: media, thumbnail, thumbnails, upload, uploads, fileadmin, typo3temp, mediafiles,
+out/pictures, files, bilder, images. They are plain relative paths, matched case-insensitively at any
+depth, on two sides:
+
+| side | blocks |
+|------|--------|
+| URL  | `.php`, `.phtml`, `.phar`, `.pht`, `.phps` requests whose URL contains the path |
+| file | the same extensions for files that lie in the path on disk, whatever URL led there. Also switches mod_php off there, which covers other extensions that a `.htaccess` maps to PHP |
+
+```
+# add paths
+sc_apache::static::extra_paths:
+  - userfiles
+
+# take paths out again, wins over extra: a static path as a whole,
+# or a path below one for a customer script that has to live there.
+# PHP runs there again, so keep it narrow
+sc_apache::static::exclude_paths:
+  - images
+  - media/catalog/flipbook
+
+# keep mod_php on in the paths on the file side
+sc_apache::static::php_engine_off: false
+
+# switch it off, removes the config file
+sc_apache::static::ensure: absent
+```
+
+The file side matches the whole path on disk, also above the docroot. A docroot from `sc_apache::vhosts`
+that contains one of the paths (`/var/www/media`) is handled: there the match starts below the docroot.
+Docroots and `Alias` targets defined elsewhere are not seen, use `exclude_paths` for those.
+
+## Usage: Lock Apache
+
+Kill switch, for example for a compromised node: stops Apache and makes sure nothing starts it again.
+
+```
+sc_apache::locked: true
+```
+
+Stopping the service is not enough, because supervisor, monit, logrotate (`apache2ctl graceful`) or a
+person can start it again. So this also writes `conf.d/00-sc-locked.conf` with an `Error` directive:
+every start then fails while the config is loaded, with that message in the log. Setting it back to
+`false` removes the file and starts Apache again.
+
+To lock a node at once, without waiting for Puppet:
+
+```
+echo 'Error "Apache is locked on this node, do not start it"' > /etc/apache2/conf.d/00-sc-locked.conf
+supervisorctl stop apache2
+```
+
+Stop Apache through the process supervisor as shown (`zpctl stop apache2` on zpinit nodes), which sends a
+signal. `apache2ctl stop` fails while the lock file exists, because it loads the config first.
+
+Then set `sc_apache::locked: true`, otherwise the next Puppet run removes the file and starts Apache.
+
 ## Testing
 
 When making changes you can test this module locally with [gitlab-runner on Mac OSX](https://docs.gitlab.com/runner/install/osx.html)

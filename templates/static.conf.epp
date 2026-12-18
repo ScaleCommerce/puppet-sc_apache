@@ -1,0 +1,57 @@
+<%- | Array[String] $paths,
+      Array[String] $open_paths,
+      Array[String] $skip_docroots,
+      Array[String] $extensions,
+      Boolean       $php_engine_off,
+| -%>
+<%-
+  $static = join(regexpescape($paths), '|')
+  $ext    = join($extensions, '|')
+  # not followed by one of the paths that were excluded again
+  $not_open = empty($open_paths) ? {
+    true    => '',
+    default => "(?!(?:${join(regexpescape($open_paths), '|')})/)",
+  }
+-%>
+# Managed by Puppet (sc_apache::static)
+#
+# Static paths: no PHP execution in upload/media folders (uploaded webshells).
+# Both blocks merge after .htaccess, so a customer .htaccess cannot open it again.
+<%- unless empty($open_paths) { -%>
+#
+# Left open below a static path (exclude_paths): <%= join($open_paths, ', ') %>
+<%- } -%>
+
+# URL side: also catches rewrites into these paths and PATH_INFO (/x.php/foo)
+<LocationMatch "(?i)/<%= $not_open %>(<%= $static %>)/.*\.(<%= $ext %>)(/|$)">
+    Require all denied
+</LocationMatch>
+
+# File side: also catches an Alias or other URL that maps into these paths.
+# Matches anywhere in the full path, including above the docroot.
+<%- if empty($skip_docroots) { -%>
+<DirectoryMatch "(?i)/<%= $not_open %>(<%= $static %>)/">
+<%- } else { -%>
+# These docroots contain one of the paths themselves, so below them the match
+# starts after the docroot. (?>...) keeps the regex from backing out of it.
+<DirectoryMatch "(?i)^(?>(?:<%= join(regexpescape($skip_docroots), '|') %>)(?=/)|).*/<%= $not_open %>(<%= $static %>)/">
+<%- } -%>
+    <FilesMatch "(?i)\.(<%= $ext %>)$">
+        SetHandler none
+        Require all denied
+    </FilesMatch>
+<%- if $php_engine_off { -%>
+
+    # Other extensions that a .htaccess maps to PHP (AddHandler, AddType, SetHandler)
+    # The module is named php_module (8.x), php7_module or php5_module.
+    <IfModule php_module>
+        php_admin_flag engine off
+    </IfModule>
+    <IfModule php7_module>
+        php_admin_flag engine off
+    </IfModule>
+    <IfModule php5_module>
+        php_admin_flag engine off
+    </IfModule>
+<%- } -%>
+</DirectoryMatch>
